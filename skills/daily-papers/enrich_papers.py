@@ -23,9 +23,14 @@ Architecture:
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
+import os
 import re
+import shutil
 import sys
+import tempfile
+import urllib.request
 from collections import Counter
 from pathlib import Path
 
@@ -332,33 +337,85 @@ def extract_from_abs(html: str) -> dict:
 # PDF affiliation extraction
 # ══════════════════════════════════════════════════════════════════════════════
 
-EXTRACT_AFFILIATIONS_SCRIPT = str(
-    __import__("pathlib").Path(__file__).parent / "extract_affiliations.py"
+_EXTRACT_AFFILIATIONS_PATH = Path(__file__).resolve().parent / "extract_affiliations.py"
+_EXTRACT_AFFILIATIONS_SPEC = importlib.util.spec_from_file_location(
+    "daily_papers_extract_affiliations", _EXTRACT_AFFILIATIONS_PATH
 )
+if _EXTRACT_AFFILIATIONS_SPEC is None or _EXTRACT_AFFILIATIONS_SPEC.loader is None:
+    raise ImportError(f"Cannot load affiliation extractor: {_EXTRACT_AFFILIATIONS_PATH}")
+_EXTRACT_AFFILIATIONS_MODULE = importlib.util.module_from_spec(
+    _EXTRACT_AFFILIATIONS_SPEC
+)
+_EXTRACT_AFFILIATIONS_SPEC.loader.exec_module(_EXTRACT_AFFILIATIONS_MODULE)
+extract_affiliations = _EXTRACT_AFFILIATIONS_MODULE.extract_affiliations
+
+_PDFTOTEXT_WARNING_EMITTED = False
+
+
+def _download_pdf(url: str, destination: Path, timeout: int) -> None:
+    """Download a PDF to destination using an atomic binary replacement."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = None
+
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=destination.parent,
+                prefix=f".{destination.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+                shutil.copyfileobj(response, temporary_file)
+        os.replace(temporary_path, destination)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
 
 async def extract_affiliations_pdf(arxiv_id: str, sem: asyncio.Semaphore,
                                    retries: int = 3) -> list[str]:
-    """Extract affiliations from PDF via pdftotext + extract_affiliations.py."""
+    """Extract affiliations from the first two PDF pages without a shell."""
+    global _PDFTOTEXT_WARNING_EMITTED
+    pdftotext = shutil.which("pdftotext")
+    if pdftotext is None:
+        if not _PDFTOTEXT_WARNING_EMITTED:
+            print(
+                "  [pdf] pdftotext is unavailable; skipping PDF affiliation extraction",
+                file=sys.stderr,
+            )
+            _PDFTOTEXT_WARNING_EMITTED = True
+        return []
+
+    safe_arxiv_id = re.sub(r"[^A-Za-z0-9._-]", "_", arxiv_id)
+    pdf_path = temp_file_path(f"{safe_arxiv_id or 'paper'}.pdf")
+    pdf_url = f"https://arxiv.org/pdf/{arxiv_id}"
+
     for attempt in range(1, retries + 1):
         async with sem:
             try:
-                cmd = (
-                    f'curl -sL --max-time {CURL_TIMEOUT} "https://arxiv.org/pdf/{arxiv_id}"'
-                    f" | pdftotext -l 2 - -"
-                    f" | {sys.executable} {EXTRACT_AFFILIATIONS_SCRIPT}"
+                await asyncio.to_thread(
+                    _download_pdf, pdf_url, pdf_path, CURL_TIMEOUT
                 )
-                proc = await asyncio.create_subprocess_shell(
-                    cmd,
+                proc = await asyncio.create_subprocess_exec(
+                    pdftotext,
+                    "-l",
+                    "2",
+                    str(pdf_path),
+                    "-",
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=CURL_TIMEOUT + 15)
-                if stdout:
-                    data = json.loads(stdout.decode("utf-8", errors="replace"))
-                    affils = data.get("affiliations", [])
+                if proc.returncode == 0 and stdout:
+                    text = stdout.decode("utf-8", errors="replace")
+                    affils = extract_affiliations(text)
                     if affils:
                         return affils
-            except (asyncio.TimeoutError, json.JSONDecodeError, Exception) as e:
+            except Exception as e:
                 print(f"  [pdf] attempt {attempt}/{retries} failed {arxiv_id}: {e}", file=sys.stderr)
         if attempt < retries:
             await asyncio.sleep(3 * attempt)
