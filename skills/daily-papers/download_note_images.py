@@ -14,6 +14,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -143,25 +144,32 @@ async def download_image(url: str, dest: Path, sem: asyncio.Semaphore) -> bool:
 async def try_pdf_extract(arxiv_id: str, assets_dir: Path, method_name: str,
                           fig_num: int, sem: asyncio.Semaphore) -> Path | None:
     """Try to extract a figure from the arXiv PDF as fallback."""
+    pdfimages = shutil.which("pdfimages")
+    if not pdfimages:
+        return None
     if not arxiv_id:
         return None
+
+    pdf_path = Path(temp_file_path(f"arxiv_{arxiv_id}.pdf"))
+    prefix = str(assets_dir / f"{method_name}_pdf_fig")
+    extracted_before = set(assets_dir.glob(f"{method_name}_pdf_fig-*.png"))
+    downloaded_pdf = False
     async with sem:
         try:
-            pdf_path = str(temp_file_path(f"arxiv_{arxiv_id}.pdf"))
-            prefix = str(assets_dir / f"{method_name}_pdf_fig")
             # Download PDF if not cached
-            if not Path(pdf_path).exists():
+            if not pdf_path.exists():
+                downloaded_pdf = True
                 proc = await asyncio.create_subprocess_exec(
                     "curl", "-sL", "--max-time", "30",
-                    "-o", pdf_path, f"https://arxiv.org/pdf/{arxiv_id}.pdf",
+                    "-o", str(pdf_path), f"https://arxiv.org/pdf/{arxiv_id}.pdf",
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
                 await asyncio.wait_for(proc.communicate(), timeout=35)
             # Extract images with pdfimages
-            if Path(pdf_path).exists():
+            if pdf_path.exists():
                 proc = await asyncio.create_subprocess_exec(
-                    "pdfimages", "-png", pdf_path, prefix,
+                    pdfimages, "-png", str(pdf_path), prefix,
                     stdout=asyncio.subprocess.DEVNULL,
                     stderr=asyncio.subprocess.DEVNULL,
                 )
@@ -172,7 +180,11 @@ async def try_pdf_extract(arxiv_id: str, assets_dir: Path, method_name: str,
                 if fig_num - 1 < len(large):
                     return large[fig_num - 1]
         except (asyncio.TimeoutError, Exception):
-            pass
+            if downloaded_pdf:
+                pdf_path.unlink(missing_ok=True)
+            for extracted in assets_dir.glob(f"{method_name}_pdf_fig-*.png"):
+                if extracted not in extracted_before:
+                    extracted.unlink(missing_ok=True)
     return None
 
 
