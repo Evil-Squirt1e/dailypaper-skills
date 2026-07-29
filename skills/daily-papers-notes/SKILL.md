@@ -26,7 +26,7 @@ description: |
 - `AUTO_REFRESH_INDEXES`
 - `GIT_COMMIT_ENABLED`
 - `GIT_PUSH_ENABLED`
-- `ENRICHED_INPUT = /tmp/daily_papers_enriched.json`
+- `ENRICHED_INPUT`（按下方命令取得）
 
 其中：
 
@@ -37,9 +37,15 @@ description: |
 
 后续步骤统一使用上面的变量。
 
+用下面的跨平台命令取得 `ENRICHED_INPUT` 的实际路径；不要假设 `/tmp` 或设置 shell 环境变量：
+
+```bash
+python -c "import sys; sys.path.insert(0, '../_shared'); from user_config import temp_file_path; print(temp_file_path('daily_papers_enriched.json'))"
+```
+
 ## 前置检查
 
-1. 检查 `/tmp/daily_papers_enriched.json` 是否存在
+1. 检查 `ENRICHED_INPUT` 是否存在
 2. 检查今天的推荐文件 `{DAILY_PAPERS_PATH}/YYYY-MM-DD-论文推荐.md` 是否存在
 3. 如果任一不存在，告知用户需要先运行前置步骤，然后停止
 
@@ -49,7 +55,7 @@ description: |
 
 **1a: 提取概念列表**
 1. 扫描今天的推荐文件，提取所有 `[[...]]` 链接
-2. 额外从 `/tmp/daily_papers_enriched.json` 的 `method_names` 列表中提取所有方法名
+2. 额外从 `ENRICHED_INPUT` 的 `method_names` 列表中提取所有方法名
 3. 合并去重
 
 **1b: 过滤**
@@ -145,8 +151,8 @@ paper-reader 生成笔记时会自行决定文件名（通常用方法名缩写�
 只有在 `AUTO_REFRESH_INDEXES=true` 时才执行：
 
 ```bash
-python3 ../_shared/generate_concept_mocs.py
-python3 ../_shared/generate_paper_mocs.py
+python ../_shared/generate_concept_mocs.py
+python ../_shared/generate_paper_mocs.py
 ```
 
 默认配置下这个开关是开启的，所以新增的概念和论文笔记通常会自动反映到各分类目录页中。

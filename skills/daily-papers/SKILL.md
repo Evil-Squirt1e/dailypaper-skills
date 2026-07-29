@@ -39,3 +39,4 @@ description: |
 
 - 本 skill 本身就是“一步跑完整流水线”的入口。
 - 如果用户想做本地定时任务，默认也应该触发这一句，而不是写死三条内部命令。
+- 各步骤之间的临时 JSON 路径由 `user_config.temp_file_path()` 生成；不要假设 POSIX 临时目录或设置 shell 环境变量。

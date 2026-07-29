@@ -2,7 +2,7 @@
 name: daily-papers-fetch
 description: |
   论文抓取（3 步流水线的第 1 步）。抓取 arXiv + HuggingFace 最新论文，打分筛选，富化信息，
-  输出到 /tmp/daily_papers_enriched.json 供后续 skill 使用。
+  输出到系统临时目录中的富化 JSON，供后续 skill 使用。
 
   触发词："论文抓取"、"跑一下论文抓取"
   支持多天模式："过去3天论文推荐"、"过去一周论文推荐"、"过去一周的论文"、"抓 3 天的论文"、"最近5天"
@@ -28,13 +28,25 @@ description: |
 - `ARXIV_CATEGORIES`
 - `MIN_SCORE`
 - `TOP_N`
+- `TOP30_PATH`
+- `ENRICHED_PATH`
 
 其中：
 
 - `DAILY_PAPERS_PATH = {VAULT_PATH}/{daily_papers_folder}`
 - 所有关键词、分类、阈值都以共享配置为准
+- `TOP30_PATH` 和 `ENRICHED_PATH` 必须分别通过下面的跨平台命令取得
 
 后续统一以共享配置和上面的变量为准。
+
+临时路径由 Python 配置模块决定，先执行并记录输出；不要使用 `/tmp`、重定向或 shell 环境变量：
+
+```bash
+python -c "import sys; sys.path.insert(0, '../_shared'); from user_config import temp_file_path; print(temp_file_path('daily_papers_top30.json'))"
+python -c "import sys; sys.path.insert(0, '../_shared'); from user_config import temp_file_path; print(temp_file_path('daily_papers_enriched.json'))"
+```
+
+将两行输出分别作为 `TOP30_PATH` 和 `ENRICHED_PATH` 的实际路径；以下 `"<...>"` 代表该实际路径，而非 shell 变量。
 
 ## 解析天数
 
@@ -60,10 +72,10 @@ description: |
 
 ```bash
 # 默认：当天
-python3 ../daily-papers/fetch_and_score.py > /tmp/daily_papers_top30.json
+python ../daily-papers/fetch_and_score.py --output "<TOP30_PATH>"
 
 # 多天模式（将 N 替换为解析出的天数）
-python3 ../daily-papers/fetch_and_score.py --days N > /tmp/daily_papers_top30.json
+python ../daily-papers/fetch_and_score.py --days N --output "<TOP30_PATH>"
 ```
 
 根据前面解析的 `DAYS_ARG`，如果用户指定了天数就加 `--days N`，否则不加。
@@ -76,9 +88,9 @@ python3 ../daily-papers/fetch_and_score.py --days N > /tmp/daily_papers_top30.js
 - 不足 20 篇时从历史回填
 - 按 score 降序取 Top 30
 
-进度日志输出到 stderr，JSON 结果输出到 stdout。
+进度日志输出到 stderr，JSON 写入 `TOP30_PATH`。
 
-**检查输出**：确认 `/tmp/daily_papers_top30.json` 存在且包含有效 JSON 数组。如果为空数组或文件不存在，检查 stderr 诊断问题。
+**检查输出**：确认 `TOP30_PATH` 存在且包含有效 JSON 数组。如果为空数组或文件不存在，检查 stderr 诊断问题。
 
 ### Phase 3: 批量富化（enrich_papers.py 脚本）
 
@@ -87,7 +99,7 @@ python3 ../daily-papers/fetch_and_score.py --days N > /tmp/daily_papers_top30.js
 **先把 Phase 2 的 Top 30 结果保存到临时文件**，然后运行：
 
 ```bash
-python3 ../daily-papers/enrich_papers.py /tmp/daily_papers_top30.json /tmp/daily_papers_enriched.json
+python ../daily-papers/enrich_papers.py "<TOP30_PATH>" "<ENRICHED_PATH>"
 ```
 
 注意：使用**两个文件路径参数（输入 + 输出）**，避免 sandbox 环境下 stdout/stderr 混淆。脚本会把第一个 `.json` 参数当作输入路径、第二个当作输出路径；如果只传一个 `.json` 它会被当作输入路径，结果走 stdout。
@@ -95,7 +107,7 @@ python3 ../daily-papers/enrich_papers.py /tmp/daily_papers_top30.json /tmp/daily
 脚本自动完成以下工作（Semaphore(10) 限制并发，单篇超时 30 秒）：
 - 并行抓取 HTML 页面 + PDF 页面
 - 从 HTML 提取：figure_url、authors、affiliations、section_headers、captions、has_real_world、method_names、method_summary
-- 从 PDF 提取：affiliations（通过 `pdftotext | extract_affiliations.py`）
+- 如安装了 Poppler，可从 PDF 提取 affiliations；未安装时跳过这一可选回退，继续使用 HTML 或 abs 页数据
 - 如果 HTML authors 为空，fallback 到 abs 页面 `<meta>` 标签提取 authors/affiliations
 - 合并优先级（脚本内部处理）：
   - figure_url: HTML curl
@@ -115,7 +127,7 @@ python3 ../daily-papers/enrich_papers.py /tmp/daily_papers_top30.json /tmp/daily
 
 ## 输出
 
-完成后检查 `/tmp/daily_papers_enriched.json` 存在且包含有效 JSON 数组。告知用户：
+完成后检查 `ENRICHED_PATH` 存在且包含有效 JSON 数组。告知用户：
 - 抓取了多少篇论文
 - 富化成功多少篇
 - 提示运行下一步：`跑一下论文点评`

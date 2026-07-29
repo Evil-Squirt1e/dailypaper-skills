@@ -17,7 +17,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, WebSearch
 
 # 学术论文阅读助手 (Paper Reader)
 
-专注 CV/DL 领域，支持 Zotero 集成和 Obsidian 笔记保存。
+专注 CV/DL 领域，支持 Zotero 集成和 Obsidian 笔记保存。Zotero 为可选功能，未纳入本次 Windows 核心工作流验证。
 
 ## Step 0: 读取共享配置
 
@@ -54,7 +54,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, WebSearch
 
 ### 无 PDF 时的获取流程
 
-1. `python3 assets/zotero_helper.py info {item_id}` 获取论文信息
+1. `python assets/zotero_helper.py info {item_id}` 获取论文信息（可选 Zotero 流程）
 2. 按优先级获取：arXiv HTML > arXiv PDF > DOI > WebSearch 标题
 3. 判断 arXiv ID：从 URL / Zotero extra 字段 / 标题搜索
 4. 推荐直接 WebFetch `https://arxiv.org/html/{arxiv_id}`，无需下载
@@ -96,8 +96,9 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, WebSearch
 3. **来源 B — 项目主页**（HTML 404 或图片不全时）：
    - 从摘要/HTML 中查找项目主页 URL（常见模式：`project page`、`github.io`、`our website`）
    - WebFetch 项目主页，提取展示图片（通常包含 teaser / demo 图）
-4. **来源 C — PDF 提取**（前两者都失败时）：
-   - `pdfimages -png` 从 PDF 中提取，筛选 >10KB 的有效图片
+4. **来源 C — PDF 提取**（前两者都失败且已安装 Poppler 时）：
+   - 可用 `pdfimages -png` 从 PDF 中提取，筛选 >10KB 的有效图片
+   - `pdftotext` / `pdfimages` 都是可选回退；缺失或提取失败时保留已获得的内容并继续生成笔记，同时注明缺少的图表
 5. 笔记中用 `![Figure X](url)` 外链嵌入
 6. 验证：外链可加载 / 本地文件 >10KB
 7. **URL 去重（必做）**：写入前检查每个 URL，如果 `https://arxiv.org/html/` 后出现了连续两段相同的 arxiv_id（如 `2607.04988v1/2607.04988v1/`），删除重复段。这是高频 bug，详见 `references/image-troubleshooting.md`
@@ -111,7 +112,7 @@ allowed-tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, WebSearch
 
 笔记保存后，运行图片可达性检查脚本，自动将不可访问的外链图片下载到本地：
 ```bash
-python3 ../daily-papers/download_note_images.py "{笔记完整路径}"
+python ../daily-papers/download_note_images.py "{笔记完整路径}"
 ```
 - 可达的外链保持不动，不可达的自动下载到 `assets/` 并替换为 Obsidian wikilink
 - 如有本地化操作，frontmatter `image_source` 自动更新为 `mixed`
@@ -155,8 +156,8 @@ Tags 判断：看 Related Work 小标题 + Abstract 关键词。第一个 tag �
 
 1. 只有在 `AUTO_REFRESH_INDEXES=true` 时才刷新目录页：
    ```bash
-   python3 ../_shared/generate_concept_mocs.py
-   python3 ../_shared/generate_paper_mocs.py
+   python ../_shared/generate_concept_mocs.py
+   python ../_shared/generate_paper_mocs.py
    ```
 2. 只有在 `GIT_COMMIT_ENABLED=true` 时才做 git：
    - 先确认 `VAULT_PATH/.git` 存在

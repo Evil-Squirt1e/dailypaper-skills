@@ -26,7 +26,7 @@ description: |
 - `AUTO_REFRESH_INDEXES`
 - `GIT_COMMIT_ENABLED`
 - `GIT_PUSH_ENABLED`
-- `ENRICHED_INPUT = /tmp/daily_papers_enriched.json`
+- `ENRICHED_INPUT`（按下方命令取得）
 
 其中：
 
@@ -37,9 +37,15 @@ description: |
 
 后续步骤统一使用上面的变量。
 
+用下面的跨平台命令取得 `ENRICHED_INPUT` 的实际路径；不要假设 `/tmp` 或设置 shell 环境变量：
+
+```bash
+python -c "import sys; sys.path.insert(0, '../_shared'); from user_config import temp_file_path; print(temp_file_path('daily_papers_enriched.json'))"
+```
+
 ## 前置检查
 
-1. 检查 `/tmp/daily_papers_enriched.json` 是否存在
+1. 检查 `ENRICHED_INPUT` 是否存在
 2. 如果不存在，告知用户需要先运行 `跑一下论文抓取`，然后停止
 
 ## 工作流程
@@ -259,6 +265,6 @@ cd {VAULT_PATH} && git add "{daily_papers_folder}/YYYY-MM-DD-论文推荐.md" "{
 
 ## 注意事项
 
-- 如果 `/tmp/daily_papers_enriched.json` 不存在，必须先运行 `跑一下论文抓取`
+- 如果 `ENRICHED_INPUT` 不存在，必须先运行 `跑一下论文抓取`
 - 不生成论文笔记、不补充概念库（那是第 3 步的事）
 - 默认不做 git commit / push；这是显式开启的高级能力

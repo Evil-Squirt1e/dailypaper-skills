@@ -19,7 +19,7 @@
     └─ "更新索引" ──→ generate-mocs（Python 脚本）
 ```
 
-三步流水线的设计主要是为了控制单次上下文长度。每步之间通过 `/tmp` 下的 JSON 文件传数据。
+三步流水线的设计主要是为了控制单次上下文长度。每步之间通过 `user_config.temp_file_path()` 返回的系统临时目录 JSON 文件传数据；该目录在 Windows、macOS 和 Linux 上都由 Python 的 `tempfile` 决定，不依赖 shell 环境变量。
 
 ---
 
@@ -47,7 +47,7 @@
 - 多天模式（days > 1）：跳过历史去重
 - 候选不足 20 篇时从历史回补
 
-输出：`/tmp/daily_papers_top30.json`
+输出：`temp_file_path('daily_papers_top30.json')`
 
 ### 1.2 元数据富化（enrich_papers.py）
 
@@ -55,10 +55,10 @@
 
 提取内容：
 - 从 arXiv HTML 提取：首图 URL、作者、机构、章节标题、图表标题、方法名、是否有真机实验
-- HTML 取不到时 fallback 到 `pdftotext` 提取机构
+- HTML 取不到时，若安装了 Poppler 可选地用 `pdftotext` 提取机构；否则继续使用 abs 页元数据
 - 再 fallback 到 arXiv abs 页面的 `<meta>` 标签
 
-输出：`/tmp/daily_papers_enriched.json`
+输出：`temp_file_path('daily_papers_enriched.json')`
 
 ---
 
@@ -159,7 +159,7 @@ Claude 以"毒舌但有料的资深研究员"角色点评每篇论文：
 
 1. arXiv HTML：提取 `<figure>` 标签的图片 URL（优先）
 2. 项目主页：从摘要 / HTML 找项目链接，抓 teaser 图
-3. PDF 提取：`pdfimages -png`，过滤 > 10KB 的
+3. 可选 PDF 提取：已安装 Poppler 时可用 `pdfimages -png`，过滤 > 10KB 的；缺失或失败时保留 HTML/项目主页图片并继续生成笔记
 4. 写完后跑 `download_note_images.py` 做可达性检查，不可达的自动下载到本地
 
 ### 笔记生成
@@ -186,9 +186,9 @@ Claude 以"毒舌但有料的资深研究员"角色点评每篇论文：
 ### 批量处理（paper_daemon.py）
 
 ```bash
-python3 paper_daemon.py -c "VLA"     # 处理 VLA 分类
-python3 paper_daemon.py --status     # 查看进度
-python3 paper_daemon.py --list       # 列出所有分类
+python paper_daemon.py -c "VLA"     # 处理 VLA 分类
+python paper_daemon.py --status     # 查看进度
+python paper_daemon.py --list       # 列出所有分类
 ```
 
 - API 限流：指数退避（60s → 最大 12h）

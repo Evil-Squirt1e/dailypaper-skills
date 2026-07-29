@@ -98,8 +98,22 @@ GitHub 日榜
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
 - [Obsidian](https://obsidian.md/)
 - [Python 3.8+](https://www.python.org/)
-- [`poppler-utils`](https://poppler.freedesktop.org/)，macOS 可以 `brew install poppler`
-- [Zotero](https://www.zotero.org/)，可选，但如果你已经用 Zotero 管论文会很方便
+- [Poppler](https://poppler.freedesktop.org/)（可选；提供 `pdftotext` / `pdfimages` 回退，缺失时核心流程仍会生成笔记）
+- [Zotero](https://www.zotero.org/)（可选；本次 Windows 核心工作流未验证其集成）
+
+### Windows PowerShell
+
+在 Windows 上请确保 `python --version` 可用（安装 Python 时勾选加入 PATH）。Poppler 仅在需要 PDF 文本或图片回退时安装，并将其 `Library\\bin` 目录加入 PATH；不安装也可以运行抓取、点评和笔记主流程。
+
+```powershell
+git clone https://github.com/huangkiki/dailypaper-skills.git
+Set-Location dailypaper-skills
+$skillsDir = Join-Path $HOME '.claude\\skills'
+New-Item -ItemType Directory -Force $skillsDir
+Copy-Item -Recurse -Force .\\skills\\* $skillsDir
+```
+
+临时 JSON 的位置由 Python 配置模块自动选择系统临时目录；不要在 PowerShell 或 POSIX shell 中手动设置临时路径变量。
 
 把 skills 复制到 Claude Code 的 skills 目录：
 
@@ -164,7 +178,7 @@ Zotero 分类批量阅读不需要你另外写映射文件。只要 `paths.zoter
 ```bash
 cd web-viewer
 pip install -r requirements.txt
-python3 app.py
+python app.py
 ```
 
 然后打开 `http://localhost:8080`。它会自动读取你 `~/.claude/skills/_shared/user-config.json` 里的 `obsidian_vault`，把这些内容渲染出来：
