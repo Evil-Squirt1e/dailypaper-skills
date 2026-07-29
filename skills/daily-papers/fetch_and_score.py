@@ -27,7 +27,7 @@ _SHARED_DIR = Path(__file__).resolve().parent.parent / "_shared"
 if str(_SHARED_DIR) not in sys.path:
     sys.path.insert(0, str(_SHARED_DIR))
 
-from user_config import daily_papers_config, daily_papers_dir
+from user_config import daily_papers_config, daily_papers_dir, write_text_atomic
 
 # ── Configuration ──────────────────────────────────────────────────────────
 
@@ -436,12 +436,7 @@ def merge_and_dedup(
 # ── Main ───────────────────────────────────────────────────────────────────
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--date", help="Target date YYYY-MM-DD (default: today)")
-    parser.add_argument("--days", type=int, default=1, help="Number of days to fetch (default: 1)")
-    args = parser.parse_args()
-
+def build_top_papers(args) -> list[dict]:
     target_date = (
         datetime.strptime(args.date, "%Y-%m-%d").date()
         if args.date
@@ -460,14 +455,25 @@ def main():
 
     hf_papers = fetch_hf_papers(start_date, target_date)
     arxiv_papers = fetch_arxiv_papers(start_date, target_date, days)
-    top = merge_and_dedup(hf_papers, arxiv_papers, target_date, days=days, top_n=top_n)
+    return merge_and_dedup(hf_papers, arxiv_papers, target_date, days=days, top_n=top_n)
 
-    # Output to stdout (UTF-8 encoded for Windows compatibility)
-    import io
-    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
-    json.dump(top, sys.stdout, ensure_ascii=False, indent=2)
-    print(file=sys.stdout)  # trailing newline
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--date", help="Target date YYYY-MM-DD (default: today)")
+    parser.add_argument("--days", type=int, default=1, help="Number of days to fetch (default: 1)")
+    parser.add_argument("--output", type=Path, help="Write JSON output to this file")
+    args = parser.parse_args(argv)
+
+    top = build_top_papers(args)
+    payload = json.dumps(top, ensure_ascii=False, indent=2) + "\n"
+
+    if args.output:
+        write_text_atomic(args.output, payload)
+    else:
+        sys.stdout.write(payload)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
