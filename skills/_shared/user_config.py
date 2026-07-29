@@ -3,26 +3,39 @@
 import copy
 import json
 import os
-import sys
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 
 def get_temp_dir() -> Path:
-    """Get platform-appropriate temp directory for daily papers data.
-
-    On Windows: ~/tmp/ (e.g., C:/Users/username/tmp/)
-    On Linux/Mac: /tmp/
-    """
-    if sys.platform == 'win32':
-        # Windows: use user's home directory under ~/tmp
-        tmp_dir = Path.home() / 'tmp'
-    else:
-        # Linux/Mac: use /tmp
-        tmp_dir = Path('/tmp')
-
+    """Get the daily papers subdirectory in the system temp directory."""
+    tmp_dir = Path(tempfile.gettempdir()) / "dailypaper-skills"
     tmp_dir.mkdir(parents=True, exist_ok=True)
     return tmp_dir
+
+
+def write_text_atomic(path: Path, data: str) -> None:
+    """Write UTF-8 text using an atomic replacement in the target directory."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            suffix=".tmp",
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+            temp_file.write(data)
+        os.replace(temp_path, path)
+        temp_path = None
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 DEFAULT_CONFIG = {
@@ -195,11 +208,7 @@ def git_push_enabled() -> bool:
 # ── Temp directory for intermediate data (Windows/Linux compatible) ──────────
 
 def temp_dir() -> Path:
-    """Get platform-appropriate temp directory.
-
-    Windows: ~/tmp/
-    Linux/Mac: /tmp/
-    """
+    """Get the daily papers subdirectory in the system temp directory."""
     return get_temp_dir()
 
 
