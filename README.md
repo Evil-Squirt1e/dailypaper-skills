@@ -108,10 +108,15 @@ GitHub 日榜
 ```powershell
 git clone https://github.com/huangkiki/dailypaper-skills.git
 Set-Location dailypaper-skills
-$skillsDir = Join-Path $HOME '.claude\\skills'
-New-Item -ItemType Directory -Force $skillsDir
-Copy-Item -Recurse -Force .\\skills\\* $skillsDir
+powershell.exe -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1 `
+  -VaultPath 'C:\Users\you\Documents\Obsidian Vault'
 ```
+
+安装器会把仓库中的完整 `skills` 内容复制到
+`$env:USERPROFILE\.codex\skills`，并把 Vault 的绝对路径写入
+`_shared\user-config.local.json`。覆盖本套核心目录前，已有内容会备份到
+`.codex\skill-backups\dailypaper-skills-<时间戳>`。如需测试其他 Codex
+目录，可显式传入 `-CodexHome 'D:\path\to\.codex'`。
 
 临时 JSON 的位置由 Python 配置模块自动选择系统临时目录；不要在 PowerShell 或 POSIX shell 中手动设置临时路径变量。
 
